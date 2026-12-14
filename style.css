@@ -153,10 +153,16 @@ button:disabled{cursor:default;color:var(--muted);background:var(--card);border-
 .row strong+svg:last-child{margin-left:6px}
 .brands{grid-template-columns:repeat(6,minmax(0,1fr));gap:0;border-bottom:1px solid var(--line)}
 .brand{border-top:1px solid var(--line);min-height:132px;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:12px;font-weight:500;color:var(--text)}
-.brand img{object-fit:contain}
+.brand{--emblem-height:46px;--emblem-width:72px}
+.brand>img,.brand-emblem{width:var(--emblem-width);height:var(--emblem-height);object-fit:contain}
+.brand-emblem{display:grid;place-items:center;grid-template-columns:minmax(0,1fr)}
+.brand-emblem>span{display:block;position:relative;overflow:clip}
+.brand-emblem img{position:absolute;top:0;max-width:none;height:auto}
+.brand>img.wordmark{width:min(79%,calc(var(--emblem-width) * 1.32));height:calc(var(--emblem-height) * 1.1)}
 .brand img{filter:grayscale(1) contrast(.48) brightness(2.4)}
 .brand img:is([src*="lada."],[src*="omoda."]){filter:grayscale(1) invert(1) brightness(1.7);mix-blend-mode:screen}
 .brand img:is([src*="bmw."],[src*="ford."],[src*="chery."],[src*="lexus."],[src*="mazda."],[src*="honda."],[src*="hyundai."],[src*="subaru."],[src*="mercedes-"],[src*="peugeot."],[src*="land-rover."],[src*="porsche."]){filter:grayscale(1) contrast(.8) brightness(1.38)}
+.brand img:is([src*="jac."],[src*="haval."],[src*="changan."]){filter:grayscale(1) contrast(1.1) brightness(1.15)}
 .feature{border-radius:var(--radius);overflow:hidden}
 .split,.contact-grid,.detail{display:grid;align-items:center;gap:7%;grid-template-columns:minmax(0, .85fr) minmax(0,1.15fr)}
 .split{align-items:start}
@@ -371,7 +377,7 @@ dialog nav+.button,.call{width:100%;margin-top:20px}
  
  .brands,.catalog .brands{grid-template-columns:repeat(3,minmax(0,1fr))}
  .brand{min-height:112px;font-size:14px;gap:12px;text-align:center}
- .brand img{width:56px;height:36px}
+ .brand{--emblem-width:56px;--emblem-height:36px}
  .price-rows{margin-top:20px}
  .row,.row strong{font-size:15px;gap:8px}
  .quote{font-size:14px}
@@ -902,7 +908,7 @@ dialog nav+.button,.call{width:100%;margin-top:20px}
  #services .direction img{height:clamp(160px,7vw + 16px,188px)}
  .direction-content strong{font-size:calc(24px + var(--wide-step))}
  .brand{min-height:calc(132px + 12 * var(--wide-step))}
- .brand img{width:calc(72px + 7 * var(--wide-step));height:calc(46px + 4 * var(--wide-step))}
+ .brand{--emblem-width:calc(72px + 7 * var(--wide-step));--emblem-height:calc(46px + 4 * var(--wide-step))}
  .brand-title h1{font-size:calc(62px + 6 * var(--wide-step))}
  .brand-stage{--car-height:calc(256px + 24 * var(--wide-step))}
  .stage-car{max-width:calc(590px + 70 * var(--wide-step))}
