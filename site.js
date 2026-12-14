@@ -202,14 +202,14 @@ if(hero){
 // Follow direct fragment links immediately. Enable smooth scroll for in-page navigation.
 window.addEventListener('pageshow',()=>requestAnimationFrame(()=>document.documentElement.classList.add('scroll-ready')),{once:true})
 const ease='cubic-bezier(.22,.72,.26,1)'
-const entrances=new WeakMap()
-function reveal(element,delay=0,shift=10){
+const entrances=new Map()
+function reveal(element,delay=0,shift=10,duration=330){
  if(!motion.matches||!element?.animate)return
  entrances.get(element)?.cancel()
  const frames=shift?
   [{opacity:0,transform:'translate3d(0,'+shift+'px,0)'},{opacity:1,transform:'translate3d(0,0,0)'}]:
   [{opacity:0},{opacity:1}]
- const animation=element.animate(frames,{duration:shift?350:280,delay,easing:ease,fill:'backwards'})
+ const animation=element.animate(frames,{duration,delay,easing:ease,fill:'backwards'})
  entrances.set(element,animation)
  animation.onfinish=()=>entrances.delete(element)
 }
@@ -225,17 +225,24 @@ if('IntersectionObserver' in window&&motion.matches){
     const row=Math.round(boundingClientRect.top)
     const index=rows.get(row)||0
     rows.set(row,index+1)
-    const still=target.matches('.model,.brand,.make-line a,.row')
-    reveal(target,Math.min(index,4)*28,still?0:8)
+    const still=target.matches('.model,.brand,.make-line a,.row,.map')
+    const delay=Math.min(index,5)*36
+    reveal(target,delay,still?0:12,still?420:520)
+    if(target.matches('.brand'))reveal($('.brand-label',target),delay+60,0,410)
    }
- },{rootMargin:'0px 0px 75px 0px'})
- for(const el of $$('.section-head,.make-line a,.direction,.brand,.job,.about>p,.tour-nav,.tour-grid:not([hidden]) .shot:not([hidden]),.split details,.contact-grid>div,.model,.price-rows .row,.benefits li')){
+ },{rootMargin:'0px 0px 28px 0px'})
+ for(const el of $$('.section-head,.make-line a,.direction,.brand,.job,.about>p,.tour-nav,.tour-grid:not([hidden]) .shot:not([hidden]),.split details,.contact-grid>div,.model,.price-rows .row,.benefits li,.quote,.selection-title,.legal section,.foot-top,.visit-note')){
   el.classList.add('waiting-for-entry')
   entered.observe(el)
  }
  document.addEventListener('focusin',event=>{
-  const item=event.target.closest('.model,.brand,.job,.direction,.row,.shot')
-  entrances.get(item)?.finish()
+  for(const [item,animation] of entrances)if(item.contains(event.target)||item.parentElement===event.target)animation.finish()
+ })
+ motion.addEventListener('change',()=>{
+  if(motion.matches)return
+  entered.disconnect()
+  for(const el of $$('.waiting-for-entry'))el.classList.remove('waiting-for-entry')
+  for(const animation of entrances.values())animation.finish()
  })
 }
 function horizontalSwipe(element,action){
@@ -296,7 +303,7 @@ on('[data-set]','click',e=>{
  $$('[data-set]',tour).forEach(b=>b.setAttribute('aria-pressed',String(b===button)))
  $$('.tour-grid',tour).forEach((grid,i)=>{
   grid.hidden=i!==Number(button.dataset.set)
-  if(!grid.hidden)$$('.shot:not([hidden])',grid).forEach((card,j)=>reveal(card,30*j,8))
+  if(!grid.hidden)$$('.shot:not([hidden])',grid).forEach((card,j)=>reveal(card,Math.min(j,4)*46,10,480))
  })
 })
 let items,request
@@ -610,20 +617,23 @@ function readMapChoice(){
 }
 let choice=readMapChoice()
 let transient=false
+let mapVisible=!('IntersectionObserver' in window)
 function updateSettings(){
- setText($('.consent-state'),choice==='on'?'Включены Яндекс Карты.':choice==='off'?'Включена локальная карта.':'По умолчанию включены Яндекс Карты.')
+ const selected=choice==='on'?'Включены Яндекс Карты.':choice==='off'?'Включена локальная карта.':'По умолчанию включены Яндекс Карты.'
+ setText($('.consent-state'),selected+(transient?' Браузер не сохранил выбор. Настройка действует до перезагрузки.':''))
  $('.forget').hidden=!choice
 }
 function syncMap(){
  if(!map)return
  const show=choice!=='off'
+ setText($('[data-map-info]'),show?'Виджет Яндекса может использовать cookie и показывать рекламу.':'Включена локальная карта без запросов к Яндексу.')
  $('.local-map',map).hidden=show
  if(!show){$('iframe',map)?.remove();return}
- if($('iframe',map))return
+ if(!mapVisible||$('iframe',map))return
  const frame=document.createElement('iframe')
  frame.title=map.dataset.title
  frame.loading='lazy'
- frame.referrerPolicy='no-referrer'
+ frame.referrerPolicy=map.dataset.map.includes('jsApiKey=')?'origin':'no-referrer'
  frame.src=map.dataset.map
  map.append(frame)
 }
@@ -639,7 +649,14 @@ on('[data-consent]','click',event=>{
   target?.focus({preventScroll:true})
  }
 })
-window.addEventListener('pageshow',()=>{choice=readMapChoice();syncMap()})
+if(map&&!mapVisible){
+ const viewport=new IntersectionObserver(([entry])=>{
+  mapVisible=entry.isIntersecting
+  if(mapVisible)syncMap()
+ })
+ viewport.observe(map)
+}
+window.addEventListener('pageshow',()=>{if(!transient)choice=readMapChoice();syncMap()})
 window.addEventListener('focus',()=>{
  const saved=readMapChoice()
  if(!transient&&saved!==choice){choice=saved;syncMap();updateSettings()}

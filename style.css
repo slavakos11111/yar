@@ -152,18 +152,42 @@ button:disabled{cursor:default;color:var(--muted);background:var(--card);border-
 .row svg:last-child{margin-left:auto;color:var(--muted)}
 .row strong+svg:last-child{margin-left:6px}
 .brands{grid-template-columns:repeat(6,minmax(0,1fr));gap:0;border-bottom:1px solid var(--line)}
-.brand{border-top:1px solid var(--line);min-height:132px;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:12px;font-weight:500;color:var(--text)}
-.brand{--emblem-height:46px;--emblem-width:72px}
-.brand>img,.brand-emblem{width:var(--emblem-width);height:var(--emblem-height);object-fit:contain}
-.brand-emblem{display:grid;place-items:center;grid-template-columns:minmax(0,1fr)}
-.brand-emblem>span{display:block;position:relative;overflow:clip}
-.brand-emblem img{position:absolute;top:0;max-width:none;height:auto}
-.brand>img.wordmark{width:min(79%,calc(var(--emblem-width) * 1.32));height:calc(var(--emblem-height) * 1.1)}
+.brand{border-top:1px solid var(--line);min-height:132px;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:16px;font-weight:500;color:var(--text)}
+.brand{--emblem-height:46px;--emblem-width:72px;transition:background-color .27s var(--ease),color .22s var(--ease),transform .16s var(--ease)}
+.brand-label{line-height:1.28}
+.brand-emblem{width:var(--emblem-width);height:var(--emblem-height);display:grid;place-items:center;grid-template-columns:minmax(0,1fr);transition:transform .32s var(--ease)}
+.brand-emblem>span{display:block;position:relative;overflow:clip;width:min(100%,calc(var(--emblem-height) * var(--w) / var(--h)));aspect-ratio:var(--w) / var(--h)}
+.brand-emblem img{position:absolute;top:0;left:calc(-100% * var(--left) / var(--w));width:calc(100% * var(--full) / var(--w));max-width:none;height:auto}
+.brand-emblem.full>span{width:100%;height:100%}
+.brand-emblem.full img{width:100%;height:100%;left:0;object-fit:contain}
+.brand-emblem.full{width:min(79%,calc(var(--emblem-width) * 1.24))}
+/* Display the emblem only where the original file has a separate line of text.
+   Dimensions are source width, left inset and visible rectangle in source pixels. */
+.brand-emblem[data-emblem="changan"]{--full:192;--left:0;--w:62;--h:52}
+.brand-emblem[data-emblem="chery"]{--full:192;--left:0;--w:192;--h:66}
+.brand-emblem[data-emblem="chevrolet"]{--full:192;--left:0;--w:192;--h:55}
+.brand-emblem[data-emblem="citroen"]{--full:137;--left:25;--w:87;--h:104}
+.brand-emblem[data-emblem="geely"]{--full:192;--left:0;--w:192;--h:60}
+.brand-emblem[data-emblem="honda"]{--full:192;--left:40;--w:113;--h:90}
+.brand-emblem[data-emblem="hyundai"]{--full:192;--left:17;--w:159;--h:81}
+.brand-emblem[data-emblem="lexus"]{--full:192;--left:59;--w:73;--h:51}
+.brand-emblem[data-emblem="mazda"]{--full:146;--left:9;--w:128;--h:101}
+.brand-emblem[data-emblem="mercedes-benz"]{--full:192;--left:59;--w:74;--h:74}
+.brand-emblem[data-emblem="opel"]{--full:151;--left:0;--w:151;--h:95}
+.brand-emblem[data-emblem="porsche"]{--full:192;--left:56;--w:66;--h:75}
+.brand-emblem[data-emblem="renault"]{--full:159;--left:44;--w:71;--h:94}
+.brand-emblem[data-emblem="skoda"]{--full:192;--left:47;--w:92;--h:90}
+.brand-emblem[data-emblem="subaru"]{--full:192;--left:17;--w:155;--h:77}
+.brand-emblem[data-emblem="suzuki"]{--full:192;--left:72;--w:53;--h:51}
+.brand img{transition:filter .25s ease-out}
 .brand img{filter:grayscale(1) contrast(.48) brightness(2.4)}
-.brand img:is([src*="lada."],[src*="omoda."]){filter:grayscale(1) invert(1) brightness(1.7);mix-blend-mode:screen}
-.brand img:is([src*="bmw."],[src*="ford."],[src*="chery."],[src*="lexus."],[src*="mazda."],[src*="honda."],[src*="hyundai."],[src*="subaru."],[src*="mercedes-"],[src*="peugeot."],[src*="land-rover."],[src*="porsche."]){filter:grayscale(1) contrast(.8) brightness(1.38)}
-.brand img:is([src*="jac."],[src*="haval."],[src*="changan."]){filter:grayscale(1) contrast(1.1) brightness(1.15)}
+.brand img:where([src*="lada."],[src*="omoda."]){filter:grayscale(1) invert(1) brightness(1.7);mix-blend-mode:screen}
+.brand img:where([src*="bmw."],[src*="ford."],[src*="chery."],[src*="lexus."],[src*="mazda."],[src*="honda."],[src*="hyundai."],[src*="subaru."],[src*="mercedes-"],[src*="peugeot."],[src*="land-rover."],[src*="porsche."]){filter:grayscale(1) contrast(.8) brightness(1.38)}
+.brand img:where([src*="jac."],[src*="haval."],[src*="changan."]){filter:grayscale(1) contrast(1.1) brightness(1.15)}
 .feature{border-radius:var(--radius);overflow:hidden}
+.brand:focus-visible,.brand:active{color:var(--dark);background-color:#f1f2f3}
+.brand:is(:focus-visible,:active) img{filter:none;mix-blend-mode:normal}
+.brand:focus-visible,.brand:focus-visible img{transition:none}
 .split,.contact-grid,.detail{display:grid;align-items:center;gap:7%;grid-template-columns:minmax(0, .85fr) minmax(0,1.15fr)}
 .split{align-items:start}
 details{border-bottom:1px solid var(--line)}
@@ -180,6 +204,8 @@ details[open] p{padding:0 24px 24px 0;animation:arrive .2s var(--ease)}
 .facts{display:grid;gap:14px;color:var(--text);margin-bottom:30px}
 .facts>*{display:flex;align-items:center;gap:12px;font-size:17px}
 .facts svg{width:20px;color:var(--muted)}
+.map-options{font-size:14px;line-height:1.55;color:var(--muted);max-width:49ch;margin-top:16px}
+.map-options button{white-space:nowrap;min-height:24px}
 .map{position:relative;isolation:isolate;border-radius:var(--radius);overflow:hidden;align-self:stretch;min-height:370px;background:var(--dark)}
 .map iframe,.local-map,.local-map canvas{position:absolute;inset:0;width:100%;height:100%;border:0}
 .local-map{isolation:isolate;background:#242a30;color:var(--white)}
@@ -216,6 +242,7 @@ footer{background:var(--dark);color:var(--white)}
 .legal-links,.details{color:var(--muted);font-size:14px;padding:20px 0;border-top:1px solid var(--line)}
 .legal-links span{margin-right:auto}
 .details:empty{display:none}
+.details span{overflow-wrap:anywhere;max-width:100%}
 /* Catalogues and detail pages */
 .crumbs{display:flex;flex-wrap:wrap;gap:8px 12px;color:var(--muted);font-size:14px;padding-top:34px;margin-bottom:clamp(34px,4vw,70px)}
 .crumbs>*+*:before{content:'/';color:var(--muted);margin-right:12px}
@@ -294,7 +321,10 @@ dialog nav+.button,.call{width:100%;margin-top:20px}
  .outline:hover,.circle:hover{border-color:var(--white)}
  .more:hover,.link:hover,.forget:hover{color:var(--white)}
  .more:hover .tabler-icon-arrow-right{transform:translateX(4px)}
- .brand:hover{color:var(--hot);background-color:var(--surface)}
+ .brand:hover{background:#f1f2f3;color:var(--dark)}
+ .brand:hover img{filter:none;mix-blend-mode:normal}
+ .brand:hover>.brand-emblem{transform:scale(1.055)}
+ .shot:hover img,.job:hover img{transform:scale(1.035)}
  .section-head .more:hover{color:var(--hot)}
  .shot:hover img{opacity:.88}
 }
@@ -376,7 +406,7 @@ dialog nav+.button,.call{width:100%;margin-top:20px}
  .section-head .more{max-width:none;text-align:right;justify-content:flex-end}
  
  .brands,.catalog .brands{grid-template-columns:repeat(3,minmax(0,1fr))}
- .brand{min-height:112px;font-size:14px;gap:12px;text-align:center}
+ .brand{min-height:112px;font-size:14px;gap:14px;text-align:center}
  .brand{--emblem-width:56px;--emblem-height:36px}
  .price-rows{margin-top:20px}
  .row,.row strong{font-size:15px;gap:8px}
@@ -781,7 +811,7 @@ dialog nav+.button,.call{width:100%;margin-top:20px}
 .cover-brakes{--focus:100%}
 .cover-electrical{--focus:67%}
 .cover-other{--focus:62%}
-.direction img,.job-image img,.shot img{transition:opacity .24s var(--ease)}
+.direction img,.job-image img,.shot img{transition:opacity .24s var(--ease),transform .55s var(--ease)}
 .group-cover img,.job-image img,.shot img{width:100%;height:100%}
 .group-cover{display:flex;align-items:flex-end;overflow:hidden;border-radius:var(--radius);isolation:isolate}
 .group-cover img{position:absolute;inset:0;object-position:50% var(--focus,50%);z-index:-2}
