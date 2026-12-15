@@ -797,7 +797,7 @@ function applyURL(){
    if(a){
     a.hidden=false
     a.href=model.url
-    setText(a,makeSelect?'К услугам модели':'← Услуги для '+model.name)
+    setText(a,makeSelect?'К услугам модели':'Услуги для '+model.name)
    }
   }).catch(()=>{})
  }
