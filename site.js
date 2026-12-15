@@ -428,18 +428,20 @@ function renderSearch(){
   if(name.startsWith(term))return 3
   return name.includes(term)?2:0
  }
+ let exactVehicle=false
  const vehicleTerm=terms(term).join(' ').replace(/^(ремонт|техобслуживание|обслуживание|диагностика|сервис|автосервис|то) /,'')
  if(term&&vehicleTerm){
   const exact=items.find(i=>i.kind==='Марка'&&(normal(i.name)===vehicleTerm||normal(i.keys).split(' ')[0]===vehicleTerm))
-   ||items.find(i=>i.kind==='Модель'&&normal(i.name)===vehicleTerm)
+   ||items.find(i=>i.kind==='Модель'&&(normal(i.name)===vehicleTerm||normal(i.name).replace(/^lada /,'ваз ')===vehicleTerm))
   if(exact){
-   const page=exact.kind==='Модель'&&term.startsWith('ремонт ')?items.find(i=>i.kind==='Обслуживание'&&i.photo===exact.photo):null
+   exactVehicle=true
+   const page=exact.kind==='Модель'?items.find(i=>i.kind==='Обслуживание'&&i.photo===exact.photo):null
    const preferred=page||exact
    if(found.includes(preferred))found.splice(found.indexOf(preferred),1)
    found.unshift(preferred)
   }
  }
- if(term&&!found.some(i=>['Услуга','Модель','Марка'].includes(i.kind)))found.unshift(...withModel(term))
+ if(term&&!exactVehicle&&!found.some(i=>['Услуга','Модель','Марка'].includes(i.kind)))found.unshift(...withModel(term))
  if(term&&!found.length&&/^(ремонт|техобслуживание|обслуживание|диагностика|сервис|автосервис|то) /.test(term)){
   const carTerm=term.slice(term.indexOf(' ')+1)
   found.push(...items.filter(i=>['Марка','Модель'].includes(i.kind)&&matches(i.name+' '+i.keys,carTerm)))
@@ -498,13 +500,14 @@ for(const catalog of $$('[data-catalog]')){
   try{data=await getIndex()}catch{return}
   if(term!==normal(input.value))return
   const hits=data.filter(i=>i.kind==='Модель'&&matches(i.name+' '+i.keys,term))
+    .sort((a,b)=>Number(normal(b.name)===term)-Number(normal(a.name)===term))
   if(!hits.length||hits.length>10)return
   $('.nothing',catalog).hidden=true
   const heading=setText(document.createElement('h2'),'Услуги по моделям')
   const list=document.createElement('div')
   for(const car of hits){
    const a=document.createElement('a')
-   a.href=car.url
+   a.href=data.find(i=>i.kind==='Обслуживание'&&i.photo===car.photo)?.url||car.url
    if(car.photo){
     const img=new Image()
     img.alt=''
@@ -666,7 +669,7 @@ function setCar(car){
 }
 function select(link,push=false){
  if(push)history.pushState(null,'',link?.href||location.pathname+'#models')
- setCar(link?{slug:link.dataset.auto,name:link.dataset.name,photo:$('img',link)?.getAttribute('src')}:null)
+ setCar(link?{slug:link.dataset.auto,name:link.dataset.name,photo:$('img',link.closest('.model'))?.getAttribute('src')}:null)
  if(push){
   const target=link?$('#repair'):picker
   $('h2',target).focus({preventScroll:true})
@@ -772,21 +775,28 @@ on('[data-change-model]','click',event=>{
 window.addEventListener('popstate',applyURL)
 applyURL()
 const map=$('[data-map]')
-const cookieName='yt_map_v1'
+const cookieName='yt_map_v2'
+const notice=$('.cookie-notice')
+let dismissed=false
+notice.querySelector('.cookie-dismiss').addEventListener('click',()=>{dismissed=true;notice.hidden=true})
 function readMapChoice(){
- try{return document.cookie.split('; ').find(x=>x.startsWith(cookieName+'='))?.split('=')[1]}catch{return null}
+ try{
+  const value=document.cookie.split('; ').find(x=>x.startsWith(cookieName+'='))?.split('=')[1]
+  return value==='on'||value==='off'?value:null
+ }catch{return null}
 }
 let choice=readMapChoice()
 let transient=false
 let mapVisible=!('IntersectionObserver' in window)
 function updateSettings(){
- const selected=choice==='on'?'Включены Яндекс Карты.':choice==='off'?'Включена локальная карта.':'По умолчанию включены Яндекс Карты.'
+ const selected=choice==='on'?'Включены Яндекс Карты.':choice==='off'?'Включена локальная карта.':'Выбор не сохранён. Сейчас используется локальная карта.'
  setText($('.consent-state'),selected+(transient?' Браузер не сохранил выбор. Настройка действует до перезагрузки.':''))
  $('.forget').hidden=!choice
 }
 function syncMap(){
+ notice.hidden=!!choice||dismissed||!!$('main .legal')
  if(!map)return
- const show=choice!=='off'
+ const show=choice==='on'
  setText($('[data-map-info]'),show?'Виджет Яндекса может использовать cookie и показывать рекламу.':'Включена локальная карта без запросов к Яндексу.')
  $('.local-map',map).hidden=show
  if(!show){$('iframe',map)?.remove();return}
@@ -798,15 +808,18 @@ function syncMap(){
  frame.src=map.dataset.map
  map.append(frame)
 }
-on('[data-consent]','click',event=>{
- const value=event.currentTarget.dataset.consent
+on('[data-consent],[data-cookie-choice]','click',event=>{
+ const value=event.currentTarget.dataset.consent||event.currentTarget.dataset.cookieChoice
+ dismissed=value==='clear'
  choice=value==='clear'?null:value
  try{document.cookie=cookieName+'='+(choice||'')+'; Path=/yar/; Max-Age='+(choice?15552000:0)+'; SameSite=Lax'+(location.protocol==='https:'?'; Secure':'')}catch{}
  transient=!!choice&&readMapChoice()!==choice
  syncMap()
- $('#privacy').close()
- if(map&&map.getBoundingClientRect().top<innerHeight&&map.getBoundingClientRect().bottom>0){
-  const target=choice==='off'?$('.map-pin',map):$('iframe',map)
+ const dialog=$('#privacy')
+ const fromMap=dialog.open
+ if(dialog.open)dialog.close()
+ if(fromMap&&map&&map.getBoundingClientRect().top<innerHeight&&map.getBoundingClientRect().bottom>0){
+  const target=choice==='on'?$('iframe',map):$('.map-pin',map)
   target?.focus({preventScroll:true})
  }
 })
