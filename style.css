@@ -335,7 +335,7 @@ body:has(dialog[open]) .cookie-notice{display:none}
 .cookie-notice p{font-size:14px;line-height:1.5;color:var(--text);margin:0 0 16px}
 .cookie-dismiss{position:absolute;top:10px;right:10px;width:44px;height:44px;display:grid;place-items:center}
 .cookie-dismiss svg{width:20px}
-.cookie-notice>div{display:grid;grid-template-columns:1fr 1.1fr;gap:10px}
+.cookie-notice>div{display:grid;grid-template-columns:1.2fr 1fr;gap:10px}
 .cookie-notice>div button{font:650 14px/1.35 var(--body);min-height:44px;padding:8px 10px;border-radius:var(--small);color:var(--white);border:1px solid #ffffff65}
 .cookie-notice button:is(:hover,:focus-visible){color:var(--hot);border-color:var(--hot)}
 @media(max-width:550px){.cookie-notice{padding:12px 14px;bottom:max(10px,env(safe-area-inset-bottom));right:10px;width:calc(100% - 20px)}.cookie-notice h2{font-size:18px;margin-bottom:6px}.cookie-dismiss{right:2px;top:2px}.cookie-notice>div button{font-size:13px;padding:7px}.cookie-notice p{margin-bottom:9px;font-size:13px;line-height:1.35}}
