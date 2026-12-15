@@ -240,7 +240,7 @@ if('IntersectionObserver' in window&&motion.matches){
     const row=Math.round(boundingClientRect.top)
     const index=rows.get(row)||0
     rows.set(row,index+1)
-    const still=target.matches('.model,.brand,.make-line a,.row,.map')
+    const still=target.matches('.model,.brand,.make-line a,.row,.map,.model-columns section,.selection-title,.model-picker .section-head')
     const delay=Math.min(index,5)*36
     reveal(target,delay,still?0:12,still?420:520)
     if(target.matches('.brand'))reveal($('.brand-label',target),delay+60,0,410)
@@ -716,9 +716,10 @@ function vehicleLane(lane){
  const node=lane.firstElementChild
  const initial=$('img',node)
  const original=initial&&{photo:initial.getAttribute('src'),image:initial}
- let current=original,ready=original,started=false,running=false,away=false,requested=original,redirect=''
+ let current=original,ready=original,started=false,running=false,away=false,requested=original
  function park(car){
-  lane.hidden=!car
+  // Inline form previews are optional. Keep the two page slots even on a failed request.
+  if(lane.hasAttribute('data-service-car'))lane.hidden=!car
   current=car
   if(car)node.replaceChildren(car.image)
   else node.replaceChildren()
@@ -732,14 +733,8 @@ function vehicleLane(lane){
   if(running)return
   running=true
   try{
-   while(redirect||ready!==current||away){
-    if(current&&!away&&(visible()||redirect))await roll(node,false)
-    if(redirect){
-     away=true
-     node.style.transform='translateX(-108%)'
-     location.assign(redirect)
-     return
-    }
+   while(ready!==current||away){
+    if(current&&!away&&visible())await roll(node,false)
     if(current!==ready)park(ready)
     away=false
     if(current&&visible())await roll(node,true)
@@ -753,9 +748,7 @@ function vehicleLane(lane){
  document.addEventListener('visibilitychange',()=>{if(document.hidden)finish()})
  window.addEventListener('pageshow',event=>{
   if(!event.persisted)return
-  redirect=''
   away=false
-  node.style.transform=''
   finish()
  })
  return {
@@ -812,18 +805,12 @@ function vehicleLane(lane){
     requested=ready=null
     advance()
    })
-  },
-  leave(url){
-   redirect=url
-   if(url)advance()
   }
  }
 }
 const heroLane=vehicleLane($('.brand-stage'))
 const repairLane=vehicleLane($('[data-car-picture]'))
 const serviceLane=vehicleLane($('[data-service-car]'))
-const driveSelect=$('[data-drive-model]')
-const featuredSlug=driveSelect?.querySelector('option[selected]')?.value||driveSelect?.value
 const modelLinks=$$('[data-auto]')
 const withCar=(path,slug)=>{
  const url=new URL(path,location.origin)
@@ -851,7 +838,6 @@ function setCar(car,scrolling=false){
  for(const a of modelLinks)a.setAttribute('aria-current',String(a.dataset.auto===car?.slug))
  setText($('[data-selected-title]'),'Услуги для '+(car?.name||picker.dataset.brand))
  setText($('[data-change-model]'),car?'Сменить модель':'Выбрать модель')
- if(driveSelect)driveSelect.value=car?.slug||featuredSlug
  heroLane?.change(car)
  repairLane?.change(car,scrolling)
 }
@@ -863,32 +849,6 @@ function select(link,push=false){
   $('h2',target).focus({preventScroll:true})
   target.scrollIntoView({block:'start',behavior:motion.matches&&link?'smooth':'instant'})
  }
-}
-if(driveSelect){
- driveSelect.parentElement.hidden=false
- const onChoice=()=>{
-  const option=driveSelect.selectedOptions[0]
-  if(!picker){
-   heroLane.leave(option.value===featuredSlug?'':option.dataset.page)
-   return
-  }
-  const link=modelLinks.find(el=>el.dataset.auto===option.value)
-  if(!link)return
-  history.replaceState(null,'',withCar(location.pathname,option.value))
-  select(link)
- }
- driveSelect.addEventListener('change',onChoice)
- for(const button of $$('[data-vehicle-step]',driveSelect.parentElement)){
-  button.addEventListener('click',()=>{
-   const n=driveSelect.options.length
-   driveSelect.selectedIndex=(driveSelect.selectedIndex+Number(button.dataset.vehicleStep)+n)%n
-   onChoice()
-  })
- }
- // Browsers may restore a previous form value after pageshow on Back.
- window.addEventListener('pageshow',()=>{
-  setTimeout(()=>{driveSelect.value=picker&&chosen?chosen.slug:featuredSlug},0)
- })
 }
 function updateServiceVehicle(make,model){
  const url=new URL(location.href)
