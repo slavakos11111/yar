@@ -246,7 +246,7 @@ if('IntersectionObserver' in window&&motion.matches){
     if(target.matches('.brand'))reveal($('.brand-label',target),delay+60,0,410)
    }
  },{rootMargin:'0px 0px 28px 0px'})
- for(const el of $$('.section-head,.make-line a,.specialty,.brand,.job,.about>p,.review-copy figure,.review-score,.tour-nav,.tour-grid:not([hidden]) .shot:not([hidden]),.split details,.contact-grid>div,.model,.price-rows .row,.benefits li,.quote,.selection-title,.legal section,.foot-top,.visit-note,.topics a,.symptoms a,.service-scope,.service-answer,.model-columns section')){
+ for(const el of $$('.section-head,.make-line a,.specialty,.brand,.job,.about>p,.review-track,.review-score,.tour-nav,.tour-grid:not([hidden]) .shot:not([hidden]),.split details,.contact-grid>div,.model,.price-rows .row,.benefits li,.quote,.selection-title,.legal section,.foot-top,.visit-note,.topics a,.symptoms a,.service-scope,.service-answer,.model-columns section')){
   el.classList.add('waiting-for-entry')
   entered.observe(el)
  }
@@ -951,6 +951,54 @@ window.addEventListener('popstate',applyURL)
 applyURL()
 const map=$('[data-map]')
 const reviews=$('[data-reviews]'),reviewDialog=$('#review-feed')
+function reviewCarousel(root){
+ const track=$('.review-track',root)
+ const pages=$$('.review-pair',track)
+ if(pages.length<2)return
+ const interval=12000
+ let current=0,timer,visible=false
+ const canPlay=()=>motion.matches&&visible&&!document.hidden&&!$('dialog[open],.nav-toggle[aria-expanded=true]')
+ function schedule(){
+  clearTimeout(timer)
+  if(canPlay())timer=setTimeout(advance,interval)
+ }
+ function advance(){
+  if(!canPlay())return
+  const from=pages[current]
+  current=(current+1)%pages.length
+  const to=pages[current]
+  from.inert=true
+  from.setAttribute('aria-hidden','true')
+  to.inert=false
+  to.setAttribute('aria-hidden','false')
+  if(track.animate){
+   // Move both cards as one layer. Keep the outgoing layer painted only during the slide.
+   const frame=x=>({visibility:'visible',transform:'translate3d('+x*104+'%,0,0)',opacity:x===0?1:.38})
+   const timing={duration:640,easing:'cubic-bezier(.58,0,.24,1)'}
+   from.animate([frame(0),frame(-1)],timing)
+   to.animate([frame(1),frame(0)],timing)
+  }
+  schedule()
+ }
+ motion.addEventListener('change',()=>{
+  if(!motion.matches)track.getAnimations?.({subtree:true}).forEach(a=>a.finish())
+  schedule()
+ })
+ document.addEventListener('visibilitychange',schedule)
+ window.addEventListener('pagehide',()=>clearTimeout(timer))
+ window.addEventListener('pageshow',schedule)
+ const overlays=new MutationObserver(schedule)
+ for(const element of $$('dialog,.nav-toggle'))overlays.observe(element,{attributes:true,attributeFilter:['open','aria-expanded']})
+ if('IntersectionObserver' in window){
+  const observer=new IntersectionObserver(([entry])=>{
+   visible=entry.isIntersecting&&entry.intersectionRatio>=.4
+   schedule()
+  },{threshold:[0,.4]})
+  observer.observe(track)
+ }else visible=true
+ schedule()
+}
+if(reviews)reviewCarousel($('#reviews'))
 function syncReviews(allowed){
  if(!reviews)return
  const note=$('[data-review-preview]')
