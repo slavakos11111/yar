@@ -131,88 +131,46 @@ document.addEventListener('keydown',e=>{
  }
 })
 const motion=matchMedia('(prefers-reduced-motion: no-preference)')
+// Both loops stop when the content is hidden. Give readers a full interval on return.
+function autoAdvance(root,threshold,interval,advance){
+ let visible=false,timer
+ const canPlay=()=>visible&&motion.matches&&!document.hidden&&!$('dialog[open],.nav-toggle[aria-expanded=true]')
+ function schedule(){
+  clearTimeout(timer)
+  if(canPlay())timer=setTimeout(()=>{
+   if(canPlay())advance()
+   schedule()
+  },interval)
+ }
+ const overlays=new MutationObserver(schedule)
+ for(const el of $$('dialog,.nav-toggle'))overlays.observe(el,{attributes:true,attributeFilter:['open','aria-expanded']})
+ document.addEventListener('visibilitychange',schedule)
+ window.addEventListener('pagehide',()=>clearTimeout(timer))
+ window.addEventListener('pageshow',schedule)
+ motion.addEventListener('change',schedule)
+ if('IntersectionObserver' in window){
+  new IntersectionObserver(([entry])=>{
+   visible=entry.isIntersecting&&entry.intersectionRatio>=threshold
+   schedule()
+  },{threshold}).observe(root)
+ }else{visible=true;schedule()}
+}
 const hero=$('.hero')
 if(hero){
- const slides=$$('.hero-photos img',hero),previews=$$('[data-preview]',hero)
- const button=$('[data-playback]',hero), index=$('.slide-number',hero)
- const timer=$('.timer circle',hero)
- let current=0,visible=false,enabled=motion.matches,cycle,queued=0
- const duration=6000
- // Freeze the outgoing photo until the crossfade is complete.
- const cameras=slides.map(()=>null)
- slides.forEach((img,i)=>img.addEventListener('transitionend',event=>{
-  if(event.propertyName==='opacity'&&i!==current){cameras[i]?.cancel();cameras[i]=null}
- }))
- function cameraPlayback(running){
-  const shot=cameras[current]
-  if(!running||!motion.matches){shot?.pause();return}
-  if(!shot){
-   cameras[current]=slides[current].animate([{transform:'scale(1)'},{transform:'scale(1.03)'}],{duration:duration+800,fill:'forwards'})
-  }else if(shot.playState==='paused')shot.play()
- }
- function playback(){
-  const running=enabled&&visible&&!document.hidden&&!$('dialog[open]')&&!$('.nav-toggle[aria-expanded=true]')
-  cameraPlayback(running)
-  button.classList.toggle('paused',!enabled)
-  button.setAttribute('aria-label',enabled?'Остановить показ':'Включить показ')
-  index.setAttribute('aria-live',enabled?'off':'polite')
-  if(!running){cycle?.pause();return}
-  if(cycle){cycle.play();return}
-  cycle=timer.animate([{strokeDashoffset:1},{strokeDashoffset:0}],{duration,fill:'forwards'})
-  cycle.onfinish=()=>show(current+1,true)
- }
- function show(position,auto=false){
-  const next=(position+slides.length)%slides.length
-  const serial=++queued
-  if(next===current)return
-  function commit(){
-   if(serial!==queued)return
-   if(auto&&(!enabled||!visible||document.hidden||$('dialog[open]')||openButton)){
-    cycle?.cancel();cycle=null;playback();return
-   }
-   if(cycle){cycle.onfinish=null;cycle.cancel();cycle=null}
-   if(slides[next].naturalWidth){
-    slides[current].setAttribute('aria-hidden','true')
-    previews[current].setAttribute('aria-current','false')
-    cameras[current]?.pause()
-    current=next
-    cameras[current]?.cancel()
-    cameras[current]=null
-    hero.dataset.frame=String(current)
-    slides[current].setAttribute('aria-hidden','false')
-    previews[current].setAttribute('aria-current','true')
-    index.setAttribute('aria-label','Фото '+(current+1)+' из '+slides.length+'. '+previews[current].getAttribute('aria-label'))
-    setText(index,String(current+1).padStart(2,'0'))
-   }
-   playback()
-  }
-  if(slides[next].complete)commit()
-  else slides[next].decode().then(commit,commit)
- }
- function slide(delta){show(current+delta)}
- button.addEventListener('click',()=>{enabled=!enabled;playback()})
- on('[data-slide]','click',event=>slide(Number(event.currentTarget.dataset.slide)))
- on('[data-preview]','click',event=>show(Number(event.currentTarget.dataset.preview)))
- on('.slider','keydown',e=>{
-  if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
-   e.preventDefault()
-   slide(e.key==='ArrowLeft'?-1:1)
+ const slides=$$('.hero-photos img',hero)
+ let current=0
+ autoAdvance(hero,.12,6000,()=>{
+  // Skip unavailable frames. Never fade to an empty image.
+  for(let offset=1;offset<slides.length;offset++){
+   const next=(current+offset)%slides.length
+   if(!slides[next].complete||!slides[next].naturalWidth)continue
+   slides[current].setAttribute('aria-hidden','true')
+   slides[next].setAttribute('aria-hidden','false')
+   hero.dataset.frame=String(next)
+   current=next
+   break
   }
  })
- hero.addEventListener('focusin',e=>{
-  if(e.target.matches(':focus-visible')&&e.target!==button){enabled=false;playback()}
- })
- motion.addEventListener('change',()=>{enabled=motion.matches;playback()})
- document.addEventListener('visibilitychange',playback)
- const overlays=new MutationObserver(playback)
- for(const el of $$('dialog,.nav-toggle'))overlays.observe(el,{attributes:true,attributeFilter:['open','aria-expanded']})
- const observer=new IntersectionObserver(([entry])=>{
-   visible=entry.isIntersecting&&entry.intersectionRatio>=.12
-   playback()
- },{threshold:[0,.12]})
- observer.observe(hero)
- horizontalSwipe(hero,slide)
- playback()
 }
 // Follow direct fragment links immediately. Enable smooth scroll for in-page navigation.
 window.addEventListener('pageshow',()=>requestAnimationFrame(()=>document.documentElement.classList.add('scroll-ready')),{once:true})
@@ -951,54 +909,35 @@ window.addEventListener('popstate',applyURL)
 applyURL()
 const map=$('[data-map]')
 const reviews=$('[data-reviews]'),reviewDialog=$('#review-feed')
-function reviewCarousel(root){
- const track=$('.review-track',root)
- const pages=$$('.review-pair',track)
- if(pages.length<2)return
- const interval=12000
- let current=0,timer,visible=false
- const canPlay=()=>motion.matches&&visible&&!document.hidden&&!$('dialog[open],.nav-toggle[aria-expanded=true]')
- function schedule(){
-  clearTimeout(timer)
-  if(canPlay())timer=setTimeout(advance,interval)
- }
- function advance(){
-  if(!canPlay())return
-  const from=pages[current]
-  current=(current+1)%pages.length
-  const to=pages[current]
-  from.inert=true
-  from.setAttribute('aria-hidden','true')
-  to.inert=false
-  to.setAttribute('aria-hidden','false')
-  if(track.animate){
-   // Move both cards as one layer. Keep the outgoing layer painted only during the slide.
-   const frame=x=>({visibility:'visible',transform:'translate3d('+x*104+'%,0,0)',opacity:x===0?1:.38})
-   const timing={duration:640,easing:'cubic-bezier(.58,0,.24,1)'}
-   from.animate([frame(0),frame(-1)],timing)
-   to.animate([frame(1),frame(0)],timing)
-  }
-  schedule()
+const reviewTrack=$('.review-track')
+if(reviewTrack){
+ const cards=$$('figure',reviewTrack)
+ let first=0
+ function rise(){
+  const leaving=cards[first]
+  first=(first+1)%cards.length
+  const top=cards[first],bottom=cards[(first+1)%cards.length]
+  delete leaving.dataset.slot
+  leaving.inert=true
+  leaving.setAttribute('aria-hidden','true')
+  top.dataset.slot='0'
+  bottom.dataset.slot='1'
+  bottom.inert=false
+  bottom.setAttribute('aria-hidden','false')
+  if(!reviewTrack.animate)return
+  // Grid slots are final before the animation starts. Distances follow the text on resize.
+  const above='translateY(calc(-100% - var(--review-gap)))'
+  const below='translateY(calc(100% + var(--review-gap)))'
+  const timing={duration:1750,easing:'cubic-bezier(.44,0,.24,1)'}
+  leaving.animate([{visibility:'visible',transform:'translateY(0)',opacity:1},{visibility:'visible',transform:above,opacity:0}],timing)
+  top.animate([{transform:below},{transform:'translateY(0)'}],timing)
+  bottom.animate([{transform:below,opacity:0},{transform:'translateY(0)',opacity:1}],timing)
  }
  motion.addEventListener('change',()=>{
-  if(!motion.matches)track.getAnimations?.({subtree:true}).forEach(a=>a.finish())
-  schedule()
+  if(!motion.matches)reviewTrack.getAnimations?.({subtree:true}).forEach(a=>a.finish())
  })
- document.addEventListener('visibilitychange',schedule)
- window.addEventListener('pagehide',()=>clearTimeout(timer))
- window.addEventListener('pageshow',schedule)
- const overlays=new MutationObserver(schedule)
- for(const element of $$('dialog,.nav-toggle'))overlays.observe(element,{attributes:true,attributeFilter:['open','aria-expanded']})
- if('IntersectionObserver' in window){
-  const observer=new IntersectionObserver(([entry])=>{
-   visible=entry.isIntersecting&&entry.intersectionRatio>=.4
-   schedule()
-  },{threshold:[0,.4]})
-  observer.observe(track)
- }else visible=true
- schedule()
+ if(cards.length>2)autoAdvance(reviewTrack,.4,9000,rise)
 }
-if(reviews)reviewCarousel($('#reviews'))
 function syncReviews(allowed){
  if(!reviews)return
  const note=$('[data-review-preview]')
