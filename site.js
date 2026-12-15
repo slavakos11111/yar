@@ -817,6 +817,27 @@ on('[data-change-model]','click',event=>{
 window.addEventListener('popstate',applyURL)
 applyURL()
 const map=$('[data-map]')
+const reviews=$('[data-reviews]')
+let reviewsOnce=false
+function syncReviews(show){
+ if(!reviews)return
+ const preview=$('[data-review-preview]',reviews)
+ const existing=$('iframe',reviews)
+ preview.hidden=show
+ if(!show){existing?.remove();return}
+ if(existing)return
+ const frame=document.createElement('iframe')
+ frame.title='Отзывы о сервисе на Яндекс Картах'
+ frame.referrerPolicy='no-referrer'
+ frame.loading=reviewsOnce?'eager':'lazy'
+ frame.src=reviews.dataset.reviews
+ reviews.append(frame)
+ if(reviewsOnce)frame.focus({preventScroll:true})
+}
+on('[data-load-reviews]','click',()=>{
+ reviewsOnce=true
+ syncReviews(true)
+})
 const cookieName='yt_map_v2'
 const notice=$('.cookie-notice')
 let dismissed=false
@@ -837,6 +858,7 @@ function updateSettings(){
 }
 function syncMap(){
  notice.hidden=!!choice||dismissed||!!$('main .legal')
+ syncReviews(choice==='on'||reviewsOnce)
  if(!map)return
  const show=choice==='on'
  setText($('[data-map-info]'),show?'Виджет Яндекса может использовать cookie и показывать рекламу.':'Включена локальная карта без запросов к Яндексу.')
@@ -853,6 +875,7 @@ function syncMap(){
 on('[data-consent],[data-cookie-choice]','click',event=>{
  const value=event.currentTarget.dataset.consent||event.currentTarget.dataset.cookieChoice
  dismissed=value==='clear'
+ reviewsOnce=false
  choice=value==='clear'?null:value
  try{document.cookie=cookieName+'='+(choice||'')+'; Path=/yar/; Max-Age='+(choice?15552000:0)+'; SameSite=Lax'+(location.protocol==='https:'?'; Secure':'')}catch{}
  transient=!!choice&&readMapChoice()!==choice
@@ -872,9 +895,9 @@ if(map&&!mapVisible){
  })
  viewport.observe(map)
 }
-window.addEventListener('pageshow',()=>{if(!transient)choice=readMapChoice();syncMap()})
+window.addEventListener('pageshow',event=>{if(event.persisted)reviewsOnce=false;if(!transient)choice=readMapChoice();syncMap()})
 window.addEventListener('focus',()=>{
  const saved=readMapChoice()
- if(!transient&&saved!==choice){choice=saved;syncMap();updateSettings()}
+ if(!transient&&saved!==choice){reviewsOnce=false;choice=saved;syncMap();updateSettings()}
 })
 syncMap()
