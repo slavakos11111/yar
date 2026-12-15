@@ -7,10 +7,15 @@ const normal = (str='') => str.toLowerCase().replaceAll('ё','е').replace(/[^a-
 function matches(haystack,needle){
  const text=normal(haystack)
  const tight=text.replaceAll(' ','')
- return normal(needle).split(' ').every(word=>{
-  if(word==='то')return text.split(' ').includes('то')
+ return terms(needle).every(word=>{
+  if(word==='то'||word==='сто')return text.split(' ').includes(word)
   return text.includes(word)||(word.length>2&&tight.includes(word))
  })
+}
+function terms(str){
+ const words=normal(str).split(' ')
+ const filtered=words.filter(w=>!['в','на','для','по','и','ярославль','ярославле','цена','стоимость','сколько','стоит'].includes(w))
+ return filtered.length?filtered:words
 }
 const menu=$('#menu')
 const search=$('#search')
@@ -231,7 +236,7 @@ if('IntersectionObserver' in window&&motion.matches){
     if(target.matches('.brand'))reveal($('.brand-label',target),delay+60,0,410)
    }
  },{rootMargin:'0px 0px 28px 0px'})
- for(const el of $$('.section-head,.make-line a,.direction,.brand,.job,.about>p,.tour-nav,.tour-grid:not([hidden]) .shot:not([hidden]),.split details,.contact-grid>div,.model,.price-rows .row,.benefits li,.quote,.selection-title,.legal section,.foot-top,.visit-note')){
+ for(const el of $$('.section-head,.make-line a,.direction,.brand,.job,.about>p,.tour-nav,.tour-grid:not([hidden]) .shot:not([hidden]),.split details,.contact-grid>div,.model,.price-rows .row,.benefits li,.quote,.selection-title,.legal section,.foot-top,.visit-note,.topics a,.symptoms a,.service-answer,.model-columns section')){
   el.classList.add('waiting-for-entry')
   entered.observe(el)
  }
@@ -330,6 +335,34 @@ async function loadSearch(){
  }
  renderSearch()
 }
+// Split a car + job query without storing or transmitting the visitor's text.
+function withModel(term){
+ const words=terms(term)
+ if(words.length<2)return []
+ const cars=[]
+ for(const item of items){
+  if(item.kind!=='Модель')continue
+  const tokens=normal(item.name+' '+item.keys).split(' ')
+  const specific=normal(item.name).split(' ').slice(1).concat(normal(item.keys).split(' ').slice(1))
+  const carWords=words.filter(w=>tokens.includes(w))
+  const rest=words.filter(w=>!tokens.includes(w))
+  if(rest.length===1&&['ремонт','обслуживание','сервис','автосервис','то'].includes(rest[0]))continue
+  if(!rest.length||!carWords.some(w=>w.length>1&&specific.includes(w)))continue
+  cars.push({item,rest,count:carWords.length})
+ }
+ if(!cars.length)return []
+ const best=Math.max(...cars.map(c=>c.count))
+ const results=[]
+ for(const {item,rest,count} of cars){
+  if(count!==best)continue
+  const slug=new URL(item.url,location.origin).searchParams.get('auto')
+  for(const s of items){
+   if(s.kind!=='Услуга'||!matches(s.name+' '+s.keys,rest.join(' ')))continue
+   results.push({name:s.name+' · '+item.name,url:withCar(s.url,slug),photo:item.photo,kind:'Запись',rank:(matches(s.name,rest.join(' '))?2:0)+(s.url.includes('/gear-check/')&&rest.includes('диагностика')?1:0)})
+  }
+ }
+ return results.sort((a,b)=>b.rank-a.rank).slice(0,12)
+}
 function renderSearch(){
  if(!items)return
  const term=normal(field.value)
@@ -341,6 +374,22 @@ function renderSearch(){
   if(i.kind==='Модель'&&(name.endsWith(' '+term)||normal(i.keys).split(' ').includes(term)))return 4
   if(name.startsWith(term))return 3
   return name.includes(term)?2:0
+ }
+ const vehicleTerm=terms(term).join(' ').replace(/^(ремонт|техобслуживание|обслуживание|диагностика|сервис|автосервис|то) /,'')
+ if(term&&vehicleTerm){
+  const exact=items.find(i=>i.kind==='Марка'&&(normal(i.name)===vehicleTerm||normal(i.keys).split(' ')[0]===vehicleTerm))
+   ||items.find(i=>i.kind==='Модель'&&normal(i.name)===vehicleTerm)
+  if(exact){
+   const page=exact.kind==='Модель'&&term.startsWith('ремонт ')?items.find(i=>i.kind==='Обслуживание'&&i.photo===exact.photo):null
+   const preferred=page||exact
+   if(found.includes(preferred))found.splice(found.indexOf(preferred),1)
+   found.unshift(preferred)
+  }
+ }
+ if(term&&!found.some(i=>['Услуга','Модель','Обслуживание','Марка'].includes(i.kind)))found.unshift(...withModel(term))
+ if(term&&!found.length&&/^(ремонт|техобслуживание|обслуживание|диагностика|сервис|автосервис|то) /.test(term)){
+  const carTerm=term.slice(term.indexOf(' ')+1)
+  found.push(...items.filter(i=>['Марка','Модель'].includes(i.kind)&&matches(i.name+' '+i.keys,carTerm)))
  }
  setText($('p',search),!term?'Часто ищут':found.length?'Найдено '+found.length:'Совпадений нет. Попробуйте другую модель или название услуги.')
  results.replaceChildren(...found.filter(Boolean).map(i=>{
@@ -574,6 +623,12 @@ if(makeSelect){
  })
 }
 function applyURL(){
+ const fixed=$('[data-current-model]')
+ if(fixed){
+  chosen={slug:fixed.dataset.currentModel,name:fixed.dataset.modelName}
+  for(const a of carLinks)a.href=withCar(a.href,chosen.slug)
+  return
+ }
  const slug=new URL(location.href).searchParams.get('auto')
  if(picker)select(modelLinks.find(link=>link.dataset.auto===slug))
  else if(slug&&$('[data-selected-car]')){
