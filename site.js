@@ -675,8 +675,155 @@ if(serviceCatalog){
 let chosen
 const picker=$('.model-picker')
 const makeSelect=$('[data-choose-make]'),modelSelect=$('[data-choose-model]')
-const selectionImage=$('[data-car-picture] img')
-const defaultImage=selectionImage?.getAttribute('src')
+// Wheel centres, rolling radii and mask sizes are measured per photograph.
+// Use a single animation clock for translation and rotation: angle = travel / radius.
+function roll(node,entering){
+ const image=$('img',node)
+ if(!motion.matches||document.hidden||!image?.naturalWidth||!node.animate)return Promise.resolve()
+ const width=image.naturalWidth,height=image.naturalHeight
+ const distance=1.08 // car lengths, enough to clear the edge of the lane
+ const timing=entering?
+   {duration:840,easing:'cubic-bezier(.16,.42,.36,1)',fill:'both'}:
+   {duration:510,easing:'cubic-bezier(.48,0,.79,.51)',fill:'both'}
+ const tracks=[]
+ function move(element,unit){
+  const frames=entering?[unit(distance),unit(0)]:[unit(0),unit(-distance)]
+  tracks.push(element.animate({transform:frames},timing))
+ }
+ const axes=image.dataset.axles?.split(' ').map(value=>width*Number(value)/10000)
+ if(axes?.length===6)for(const i of [0,3]){
+  const cx=axes[i],radius=axes[i+1],r=axes[i+2]
+  const x=cx-r,y=height-radius-r
+  const rim=document.createElement('span')
+  rim.className='tyre'
+  Object.assign(rim.style,{
+   left:x/width*100+'%',top:y/height*100+'%',width:2*r/width*100+'%',
+   backgroundImage:'url("'+image.src+'")',backgroundSize:width/(2*r)*100+'% auto',
+   backgroundPosition:x/(width-2*r)*100+'% '+y/(height-2*r)*100+'%'
+  })
+  node.append(rim)
+  move(rim,t=> 'rotate('+(t*width/radius)+'rad)')
+ }
+ move(node,t=>'translate3d('+(t*100)+'%,0,0)')
+ return Promise.all(tracks.map(a=>a.finished.catch(()=>{}))).then(()=>{
+  for(const a of tracks)a.cancel()
+  for(const rim of $$('.tyre',node))rim.remove()
+ })
+}
+
+function vehicleLane(lane){
+ if(!lane)return null
+ const node=lane.firstElementChild
+ const initial=$('img',node)
+ const original=initial&&{photo:initial.getAttribute('src'),image:initial}
+ let current=original,ready=original,started=false,running=false,away=false,requested=original,redirect=''
+ function park(car){
+  lane.hidden=!car
+  current=car
+  if(car)node.replaceChildren(car.image)
+  else node.replaceChildren()
+ }
+ const visible=()=>{
+  const rect=lane.getBoundingClientRect()
+  return rect.bottom>0&&rect.top<innerHeight
+ }
+ // Keep the last decoded choice. Never interrupt a car halfway across the road.
+ async function advance(){
+  if(running)return
+  running=true
+  try{
+   while(redirect||ready!==current||away){
+    if(current&&!away&&(visible()||redirect))await roll(node,false)
+    if(redirect){
+     away=true
+     node.style.transform='translateX(-108%)'
+     location.assign(redirect)
+     return
+    }
+    if(current!==ready)park(ready)
+    away=false
+    if(current&&visible())await roll(node,true)
+   }
+  }finally{running=false}
+ }
+ function finish(){
+  node.getAnimations?.({subtree:true}).forEach(a=>a.finish())
+ }
+ motion.addEventListener('change',()=>{if(!motion.matches)finish()})
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)finish()})
+ window.addEventListener('pageshow',event=>{
+  if(!event.persisted)return
+  redirect=''
+  away=false
+  node.style.transform=''
+  finish()
+ })
+ return {
+  change(car,scrolling=false){
+   // Each lane owns its own DOM image, even when both show the same selection.
+   const next=car?.photo?{photo:car.photo,name:car.name,axles:car.axles}:original
+   const approaching=scrolling&&motion.matches&&!visible()
+   if(started&&next?.photo===requested?.photo&&!approaching)return
+   const first=!started
+   started=true
+   requested=next
+   const show=async()=>{
+    if(next!==requested)return
+    ready=next
+    lane.dataset.ready=''
+    if(first||approaching&&!running){
+     if(current!==ready)park(ready)
+     if(!current||!visible())return
+     away=true
+    }
+    await advance()
+   }
+   if(!next){show();return}
+   const img=next===original?initial:new Image()
+   if(img!==initial){
+    img.alt=next.name?next.name+', иллюстрация':''
+    img.dataset.axles=next.axles||''
+    img.addEventListener('load',()=>{if(img.naturalWidth<740)img.dataset.compact=''}, {once:true})
+    img.src=next.photo
+   }
+   next.image=img
+   if(!motion.matches||document.hidden||!node.animate){
+    finish()
+    lane.dataset.ready=''
+    ready=next
+    park(next)
+    return
+   }
+   if(first&&lane.hasAttribute('data-car-picture')&&!scrolling&&next===original){
+    lane.dataset.ready=''
+    return
+   }
+   img.loading='eager'
+   const waitForScroll=approaching&&'IntersectionObserver' in window?new Promise(resolve=>{
+    const watcher=new IntersectionObserver(([entry])=>{if(entry.isIntersecting)done()})
+    const timeout=setTimeout(done,700)
+    function done(){clearTimeout(timeout);watcher.disconnect();resolve()}
+    watcher.observe(lane)
+   }):null
+   Promise.all([img.decode(),waitForScroll]).then(show,()=>{
+    if(next!==requested)return
+    lane.dataset.ready=''
+    // Do not display another vehicle beside the requested model on load failure.
+    requested=ready=null
+    advance()
+   })
+  },
+  leave(url){
+   redirect=url
+   if(url)advance()
+  }
+ }
+}
+const heroLane=vehicleLane($('.brand-stage'))
+const repairLane=vehicleLane($('[data-car-picture]'))
+const serviceLane=vehicleLane($('[data-service-car]'))
+const driveSelect=$('[data-drive-model]')
+const featuredSlug=driveSelect?.querySelector('option[selected]')?.value||driveSelect?.value
 const modelLinks=$$('[data-auto]')
 const withCar=(path,slug)=>{
  const url=new URL(path,location.origin)
@@ -687,8 +834,9 @@ const withCar=(path,slug)=>{
 const originalTopics=new Map($$('[data-book]').map(button=>[button,button.dataset.book]))
 const carLinks=$$('a[href^="/yar/uslugi/"]')
 const modelAdvice=$$('[data-advice]')
-function setCar(car){
+function setCar(car,scrolling=false){
  chosen=car
+ serviceLane?.change(car)
  for(const [button,topic] of originalTopics){
    if(topic==='Расчёт стоимости работ')continue
    button.dataset.book=car?[topic===picker?.dataset.brand?'':topic,car.name].filter(Boolean).join(' · '):topic
@@ -703,20 +851,44 @@ function setCar(car){
  for(const a of modelLinks)a.setAttribute('aria-current',String(a.dataset.auto===car?.slug))
  setText($('[data-selected-title]'),'Услуги для '+(car?.name||picker.dataset.brand))
  setText($('[data-change-model]'),car?'Сменить модель':'Выбрать модель')
- const photo=car?.photo||defaultImage
- if(photo&&selectionImage.getAttribute('src')!==photo){
-  selectionImage.src=photo
-  if(motion.matches)reveal(selectionImage,0,0)
- }
+ if(driveSelect)driveSelect.value=car?.slug||featuredSlug
+ heroLane?.change(car)
+ repairLane?.change(car,scrolling)
 }
 function select(link,push=false){
  if(push)history.pushState(null,'',link?.href||location.pathname+'#models')
- setCar(link?{slug:link.dataset.auto,name:link.dataset.name,photo:$('img',link.closest('.model'))?.getAttribute('src')}:null)
+ setCar(link?{slug:link.dataset.auto,name:link.dataset.name,axles:link.dataset.axles,photo:$('img',link.closest('.model'))?.getAttribute('src')}:null,!!link&&push)
  if(push){
   const target=link?$('#repair'):picker
   $('h2',target).focus({preventScroll:true})
   target.scrollIntoView({block:'start',behavior:motion.matches&&link?'smooth':'instant'})
  }
+}
+if(driveSelect){
+ driveSelect.parentElement.hidden=false
+ const onChoice=()=>{
+  const option=driveSelect.selectedOptions[0]
+  if(!picker){
+   heroLane.leave(option.value===featuredSlug?'':option.dataset.page)
+   return
+  }
+  const link=modelLinks.find(el=>el.dataset.auto===option.value)
+  if(!link)return
+  history.replaceState(null,'',withCar(location.pathname,option.value))
+  select(link)
+ }
+ driveSelect.addEventListener('change',onChoice)
+ for(const button of $$('[data-vehicle-step]',driveSelect.parentElement)){
+  button.addEventListener('click',()=>{
+   const n=driveSelect.options.length
+   driveSelect.selectedIndex=(driveSelect.selectedIndex+Number(button.dataset.vehicleStep)+n)%n
+   onChoice()
+  })
+ }
+ // Browsers may restore a previous form value after pageshow on Back.
+ window.addEventListener('pageshow',()=>{
+  setTimeout(()=>{driveSelect.value=picker&&chosen?chosen.slug:featuredSlug},0)
+ })
 }
 function updateServiceVehicle(make,model){
  const url=new URL(location.href)
@@ -769,6 +941,7 @@ if(makeSelect){
 function applyURL(){
  const fixed=$('[data-current-model]')
  if(fixed){
+  heroLane?.change(null)
   chosen={slug:fixed.dataset.currentModel,name:fixed.dataset.modelName}
   for(const a of carLinks)a.href=withCar(a.href,chosen.slug)
   return
@@ -792,7 +965,7 @@ function applyURL(){
     if(!makeSelect.value){updateServiceVehicle('',null);return}
     loadModels(make,slug)
    }
-   setCar({slug,name:model.name,photo:model.photo})
+   setCar({slug,name:model.name,photo:model.photo,axles:model.axles})
    const a=$('[data-selected-car]')
    if(a){
     a.hidden=false
