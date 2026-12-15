@@ -12,10 +12,15 @@ function matches(haystack,needle){
   return text.includes(word)||(word.length>2&&tight.includes(word))
  })
 }
+const jobTerms=new Map([
+ ['поменять','замена'],['заменить','замена'],['сменить','замена'],['менять','замена'],['масло','масл'],
+ ['колодки','колод'],['колодок','колод'],['диски','диск'],['тормозные','тормозн'],
+ ['диагностировать','диагностика'],['проверить','проверк']
+])
 function terms(str){
  const words=normal(str).split(' ')
- const filtered=words.filter(w=>!['в','на','для','по','и','ярославль','ярославле','цена','стоимость','сколько','стоит'].includes(w))
- return filtered.length?filtered:words
+ const filtered=words.filter(w=>!['в','на','для','по','и','ярославль','ярославле','цена','стоимость','сколько','стоит','когда','как','часто'].includes(w))
+ return (filtered.length?filtered:words).map(word=>jobTerms.get(word)||word)
 }
 const menu=$('#menu')
 const search=$('#search')
@@ -236,7 +241,7 @@ if('IntersectionObserver' in window&&motion.matches){
     if(target.matches('.brand'))reveal($('.brand-label',target),delay+60,0,410)
    }
  },{rootMargin:'0px 0px 28px 0px'})
- for(const el of $$('.section-head,.make-line a,.direction,.brand,.job,.about>p,.tour-nav,.tour-grid:not([hidden]) .shot:not([hidden]),.split details,.contact-grid>div,.model,.price-rows .row,.benefits li,.quote,.selection-title,.legal section,.foot-top,.visit-note,.topics a,.symptoms a,.service-answer,.model-columns section')){
+ for(const el of $$('.section-head,.make-line a,.specialty,.brand,.job,.about>p,.tour-nav,.tour-grid:not([hidden]) .shot:not([hidden]),.split details,.contact-grid>div,.model,.price-rows .row,.benefits li,.quote,.selection-title,.legal section,.foot-top,.visit-note,.topics a,.symptoms a,.service-scope,.service-answer,.model-columns section')){
   el.classList.add('waiting-for-entry')
   entered.observe(el)
  }
@@ -350,7 +355,23 @@ function withModel(term){
   if(!rest.length||!carWords.some(w=>w.length>1&&specific.includes(w)))continue
   cars.push({item,rest,count:carWords.length})
  }
- if(!cars.length)return []
+ if(!cars.length){
+  // When the make is known but the model isn't, preselect just that make.
+  for(const brand of items){
+   if(brand.kind!=='Марка'||!brand.emblem)continue
+   const names=[normal(brand.name),normal(brand.keys).split(' ')[0]]
+   const query=' '+words.join(' ')+' '
+   const name=names.find(n=>n&&query.includes(' '+n+' '))
+   if(!name)continue
+   const task=query.replace(' '+name+' ',' ').trim()
+   if(!task||['ремонт','обслуживание','сервис','автосервис','то'].includes(task))continue
+   const jobs=items.filter(i=>i.kind==='Услуга'&&matches(i.name+' '+i.keys,task))
+   if(jobs.length)return jobs.sort((a,b)=>Number(matches(b.name,task))-Number(matches(a.name,task))).map(job=>({
+     name:job.name+' · '+brand.name,url:job.url+'?make='+brand.emblem,emblem:brand.emblem,kind:'Запись'
+   }))
+  }
+  return []
+ }
  const best=Math.max(...cars.map(c=>c.count))
  const results=[]
  for(const {item,rest,count} of cars){
@@ -363,6 +384,12 @@ function withModel(term){
  }
  return results.sort((a,b)=>b.rank-a.rank).slice(0,12)
 }
+function emblem(id){
+ // Reuse the pre-cropped version in the navigation. IDs come from the local catalogue.
+ const node=$$('#nav-1 [data-emblem]').find(mark=>mark.dataset.emblem===id)?.cloneNode(true)
+ if(node)$('img',node).loading='eager'
+ return node
+}
 function renderSearch(){
  if(!items)return
  const term=normal(field.value)
@@ -370,6 +397,15 @@ function renderSearch(){
  const found=term?items.filter(i=>matches(i.name+' '+i.keys,term)).sort((a,b)=>weight(b)-weight(a)):['/yar/uslugi/maintenance/','/yar/uslugi/scan/','/yar/uslugi/oil-engine/','/yar/uslugi/alignment/','/yar/uslugi/suspension/','/yar/marki/bmw/','/yar/#contacts'].map(url=>items.find(i=>i.url===url))
  function weight(i){
   const name=normal(i.name)
+  if(i.kind==='Услуга'){
+   const phrase=terms(term).join(' ')
+   if(terms(name).join(' ')===phrase)return 6
+   if(i.url.endsWith('/abs-check/')&&/горит|лампа/.test(term))return 5
+   if(matches(name,term))return 4.5
+   if(phrase.length>3&&(' '+normal(i.keys)+' ').includes(' '+term+' '))return 4
+   if(phrase.length>3&&(' '+normal(i.keys)+' ').includes(' '+phrase+' '))return 3.5
+   return 1
+  }
   if(name===term||i.kind==='Марка'&&normal(i.keys).split(' ')[0]===term)return 5
   if(i.kind==='Модель'&&(name.endsWith(' '+term)||normal(i.keys).split(' ').includes(term)))return 4
   if(name.startsWith(term))return 3
@@ -386,7 +422,7 @@ function renderSearch(){
    found.unshift(preferred)
   }
  }
- if(term&&!found.some(i=>['Услуга','Модель','Обслуживание','Марка'].includes(i.kind)))found.unshift(...withModel(term))
+ if(term&&!found.some(i=>['Услуга','Модель','Марка'].includes(i.kind)))found.unshift(...withModel(term))
  if(term&&!found.length&&/^(ремонт|техобслуживание|обслуживание|диагностика|сервис|автосервис|то) /.test(term)){
   const carTerm=term.slice(term.indexOf(' ')+1)
   found.push(...items.filter(i=>['Марка','Модель'].includes(i.kind)&&matches(i.name+' '+i.keys,carTerm)))
@@ -396,7 +432,9 @@ function renderSearch(){
   const a=document.createElement('a')
   a.className='row'
   a.href=i.kind==='Услуга'&&chosen?withCar(i.url,chosen.slug):i.url
-  if(i.photo){
+  const mark=i.emblem?emblem(i.emblem):i.group?$$('#nav-0 a').find(link=>link.hash==='#'+i.group)?.querySelector('svg')?.cloneNode(true):null
+  if(mark)a.append(mark)
+  else if(i.photo){
    const image=new Image(74,46)
    image.loading='lazy'
    image.alt=''
@@ -491,8 +529,40 @@ if(serviceCatalog){
  const all=$('[data-all]',controls)
  const state=$('[data-count]',controls)
  const grid=$('.directions',serviceCatalog)
+ const carResults=$('[data-car-results]',serviceCatalog)
+ let version=0
+ async function findVehicleJobs(query,ticket){
+  try{
+   await getIndex()
+   if(ticket!==version)return
+   const list=withModel(query)
+   if(!list.length)return
+   carResults.replaceChildren(...list.map(result=>{
+    const a=document.createElement('a')
+    a.className='row'
+    a.href=result.url
+    if(result.emblem){
+     const mark=emblem(result.emblem)
+     if(mark)a.append(mark)
+    }
+    if(result.photo){
+     const photo=new Image(88,50)
+     photo.alt=''
+     photo.src=result.photo
+     a.append(photo)
+    }
+    a.append(setText(document.createElement('span'),result.name))
+    return a
+   }))
+   carResults.hidden=false
+   $('.nothing',serviceCatalog).hidden=true
+   setText(state,'Найдено услуг — '+list.length)
+  }catch{ /* The HTML catalogue still works offline. */ }
+ }
  function render(){
   const query=input.value.trim()
+  version++
+  carResults.hidden=true
   const current=groups.find(g=>g.id===location.hash.slice(1))
   const browsing=!current&&!query
   for(const el of overview)el.hidden=!browsing
@@ -511,6 +581,7 @@ if(serviceCatalog){
   }
   $('.nothing',serviceCatalog).hidden=!query||count>0
   setText(state,query&&count?'Найдено услуг — '+count:'')
+  if(query&&!count&&terms(query).length>1)findVehicleJobs(query,version)
   return current
  }
  function showDirection(focus=false){
@@ -581,6 +652,8 @@ function select(link,push=false){
 }
 function updateServiceVehicle(make,model){
  const url=new URL(location.href)
+ if(make&&!model)url.searchParams.set('make',make)
+ else url.searchParams.delete('make')
  if(model)url.searchParams.set('auto',model.slug)
  else url.searchParams.delete('auto')
  history.replaceState(null,'',url.pathname+url.search+url.hash)
@@ -596,6 +669,9 @@ function updateServiceVehicle(make,model){
  }
 }
 async function loadModels(make,slug){
+ const badge=$('[data-picked-emblem]')
+ const mark=make&&emblem(make)
+ badge.replaceChildren(...(mark?[mark]:[]))
  modelSelect.replaceChildren(new Option('Модель',''))
  modelSelect.disabled=true
  if(!make)return
@@ -630,6 +706,13 @@ function applyURL(){
   return
  }
  const slug=new URL(location.href).searchParams.get('auto')
+ const requestedMake=new URL(location.href).searchParams.get('make')
+ if(!slug&&requestedMake&&makeSelect){
+  makeSelect.value=requestedMake
+  updateServiceVehicle(makeSelect.value,null)
+  loadModels(makeSelect.value)
+  return
+ }
  if(picker)select(modelLinks.find(link=>link.dataset.auto===slug))
  else if(slug&&$('[data-selected-car]')){
   getIndex().then(data=>{
