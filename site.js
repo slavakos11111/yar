@@ -49,7 +49,12 @@ on('dialog','click',event=>{
 on('#menu a','click',()=>menu.close())
 on('[data-book]','click',event=>{
  event.preventDefault()
- const modal=$('#booking'), topic=event.currentTarget.dataset.book
+ const modal=$('#booking')
+ let topic=event.currentTarget.dataset.book
+ if(event.currentTarget.closest('.service-content')){
+  const section=$('[data-group]:not([hidden]) h2',serviceCatalog)
+  topic=[section?.textContent,chosen?.name].filter(Boolean).join(' · ')||topic
+ }
  const genericQuote=topic==='Расчёт стоимости работ'
  const quote=genericQuote||event.currentTarget.hasAttribute('data-quote')
  setText($('#booking-title'),quote?'Уточнить стоимость':'Запись в сервис')
@@ -548,7 +553,10 @@ if(serviceCatalog){
  const controls=$('.catalog-controls',serviceCatalog)
  const all=$('[data-all]',controls)
  const state=$('[data-count]',controls)
- const grid=$('.directions',serviceCatalog)
+ const navigation=$('.service-menu',serviceCatalog)
+ const shortcuts=$$('.service-link,[href="#prices"]',navigation)
+ const prices=$('#prices',serviceCatalog)
+ const issues=$('#trouble-heading',serviceCatalog)
  const carResults=$('[data-car-results]',serviceCatalog)
  let version=0
  async function findVehicleJobs(query,ticket){
@@ -556,7 +564,20 @@ if(serviceCatalog){
    await getIndex()
    if(ticket!==version)return
    const list=withModel(query)
-   if(!list.length)return
+   let label='Найдено услуг — '+list.length
+   if(!list.length){
+    const term=terms(query).join(' ').replace(/^(ремонт|техобслуживание|обслуживание|сервис|автосервис|то) /,'')
+    if(!term)return
+    const make=items.find(i=>i.kind==='Марка'&&(normal(i.name)===term||normal(i.keys).split(' ')[0]===term))
+    if(make)list.push(make)
+    const models=items.filter(i=>i.kind==='Модель'&&matches(i.name+' '+i.keys,term))
+    const exact=models.find(i=>normal(i.name)===term)
+    for(const car of exact?[exact]:models){
+     list.push(items.find(i=>i.kind==='Обслуживание'&&i.photo===car.photo)||car)
+    }
+    if(!list.length)return
+    label='Услуги по автомобилю'
+   }
    carResults.replaceChildren(...list.map(result=>{
     const a=document.createElement('a')
     a.className='row'
@@ -567,6 +588,7 @@ if(serviceCatalog){
     }
     if(result.photo){
      const photo=new Image(88,50)
+     photo.loading='lazy'
      photo.alt=''
      photo.src=result.photo
      a.append(photo)
@@ -576,7 +598,7 @@ if(serviceCatalog){
    }))
    carResults.hidden=false
    $('.nothing',serviceCatalog).hidden=true
-   setText(state,'Найдено услуг — '+list.length)
+   setText(state,label)
   }catch{ /* The HTML catalogue still works offline. */ }
  }
  function render(){
@@ -587,6 +609,14 @@ if(serviceCatalog){
   const browsing=!current&&!query
   for(const el of overview)el.hidden=!browsing
   controls.hidden=browsing
+  serviceCatalog.classList.toggle('viewing-group',!!current&&!query)
+  for(const a of shortcuts){
+   if(!query&&a.hash==='#'+(current||prices).id)a.setAttribute('aria-current','location')
+   else a.removeAttribute('aria-current')
+  }
+  $('.symptoms',serviceCatalog).hidden=!!query
+  $('.quote',serviceCatalog).hidden=!!query
+  $('.quote p',serviceCatalog).hidden=!!current&&!$('.row strong',current)
   serviceCatalog.classList.toggle('searching',!!query)
   let count=0
   for(const group of groups){
@@ -601,23 +631,32 @@ if(serviceCatalog){
   }
   $('.nothing',serviceCatalog).hidden=!query||count>0
   setText(state,query&&count?'Найдено услуг — '+count:'')
-  if(query&&!count&&terms(query).length>1)findVehicleJobs(query,version)
+  if(!count&&normal(query).length>=2)findVehicleJobs(query,version)
   return current
  }
  function showDirection(focus=false){
   input.value=''
   const active=render()
+  const jump=location.hash==='#prices'?prices:location.hash==='#trouble-heading'?issues:null
+  if(jump){
+   if(jump===issues||jump.getBoundingClientRect().top<$('.main-header').offsetHeight||jump.offsetTop>innerHeight/2)
+    jump.scrollIntoView({block:'start',behavior:focus&&motion.matches?'smooth':'instant'})
+   if(focus)($('h2',jump)||jump).focus({preventScroll:true})
+   return
+  }
   if(active||focus){
-   window.scrollTo({top:0,behavior:'instant'})
-   if(focus)(active?$('h2',active):$('a',grid)).focus({preventScroll:true})
-   reveal(active||grid,0,9)
+   const top=$('.service-browser',serviceCatalog).getBoundingClientRect().top
+   if(!active||!navigation.offsetWidth||top<$('.main-header').offsetHeight)
+    window.scrollTo({top:0,behavior:'instant'})
+   if(focus)(active?$('h2',active):$('.service-link',navigation)).focus({preventScroll:true})
+   reveal(active||navigation,0,6,240)
   }
  }
  // Keep direct links from the header and brand pages, including ?auto=...
  document.addEventListener('click',event=>{
   const link=event.target.closest('a')
   if(!link||event.defaultPrevented||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey||link.origin!==location.origin||link.pathname!==location.pathname)return
-  if(link!==all&&!groups.some(g=>'#'+g.id===link.hash))return
+  if(link!==all&&!navigation.contains(link)&&!groups.some(g=>'#'+g.id===link.hash))return
   event.preventDefault()
   closeNav()
   if(location.hash!==link.hash)history.pushState(null,'',location.pathname+location.search+link.hash)
@@ -626,6 +665,9 @@ if(serviceCatalog){
  window.addEventListener('hashchange',()=>showDirection())
  window.addEventListener('pageshow',render)
  input.addEventListener('input',render)
+ input.addEventListener('keydown',e=>{
+  if(e.key==='Enter'&&!carResults.hidden)$('a',carResults)?.click()
+ })
  $('[data-reset]',serviceCatalog).addEventListener('click',()=>{input.value='';render();input.focus()})
  showDirection()
 }
