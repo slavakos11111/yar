@@ -255,6 +255,23 @@ if('IntersectionObserver' in window&&motion.matches){
   for(const animation of entrances.values())animation.finish()
  })
 }
+// Each symptom remains a direct link even without scripting or hover.
+for(const section of $$('.symptoms')){
+ const links=$$('.symptom-links a',section)
+ const photos=$$('.diagnostic-preview img',section)
+ const tips=$$('.intake-tip p',section)
+ function preview(index){
+  if(links[index].classList.contains('current'))return
+  for(const list of [links,photos,tips]){
+   list.forEach((element,i)=>element.classList.toggle('current',i===index))
+  }
+  if(motion.matches)reveal(tips[index],0,4,210)
+ }
+ links.forEach((link,index)=>{
+  link.addEventListener('focus',()=>preview(index))
+  link.addEventListener('pointerenter',e=>{if(e.pointerType==='mouse')preview(index)})
+ })
+}
 function horizontalSwipe(element,action){
  let start
  element.addEventListener('touchstart',e=>{start=e.touches.length===1?e.touches[0]:null},{passive:true})
@@ -624,6 +641,7 @@ const withCar=(path,slug)=>{
 }
 const originalTopics=new Map($$('[data-book]').map(button=>[button,button.dataset.book]))
 const carLinks=$$('a[href^="/yar/uslugi/"]')
+const modelAdvice=$$('[data-advice]')
 function setCar(car){
  chosen=car
  for(const [button,topic] of originalTopics){
@@ -632,6 +650,11 @@ function setCar(car){
  }
  for(const a of carLinks)a.href=withCar(a.href,car?.slug)
  if(!picker)return
+ const active=modelAdvice.find(note=>note.dataset.advice===car?.slug)||modelAdvice[0]
+ for(const note of modelAdvice){
+   note.inert=note!==active
+   note.setAttribute('aria-hidden',String(note!==active))
+ }
  for(const a of modelLinks)a.setAttribute('aria-current',String(a.dataset.auto===car?.slug))
  setText($('[data-selected-title]'),'Услуги для '+(car?.name||picker.dataset.brand))
  setText($('[data-change-model]'),car?'Сменить модель':'Выбрать модель')
