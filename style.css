@@ -24,6 +24,32 @@
  color-scheme:dark;font:16px/1.5 var(--body);font-weight:500;
  background:var(--bg);color:var(--white);scroll-padding-top:calc(var(--header) + 22px)
 }
+/* Keep the condition and price together, including narrow phones and larger text. */
+.price-note,.service-intro>.price-note{font-size:.89em;color:var(--muted);margin:14px 0;line-height:1.55}
+.price-section{margin-top:clamp(28px,3vw,54px);scroll-margin-top:calc(var(--header) + 22px)}
+.price-section h3{font:550 clamp(24px,2.1vw,36px)/1.2 var(--display);margin-bottom:12px}
+.price-section h3 a:hover{color:var(--hot)}
+.price-section .row{font-weight:500;line-height:1.42;gap:clamp(14px,2vw,40px)}
+.rate-basis,[data-car-results] .row small{display:block;color:var(--muted);font:500 .85em/1.43 var(--body);margin-top:5px}
+.service-content .rate-card{display:block;padding-block:0}
+.rate-card h3{font:650 1.03em/1.35 var(--body);color:var(--hot);margin:26px 0 6px}
+.tariffs{margin:0;line-height:1.42;font-weight:500}
+.tariffs>div{display:grid;grid-template-columns:minmax(0,1fr) max-content;gap:clamp(14px,2vw,36px);align-items:baseline;padding-block:13px;border-top:1px solid var(--line)}
+.tariffs dt{overflow-wrap:anywhere;min-width:0}
+.tariffs dd{font-weight:700;color:var(--white);font-variant-numeric:tabular-nums;white-space:nowrap;margin:0}
+.rate-card .tariffs>div:first-child{border-top:none}
+.service-intro .tariffs{margin-top:24px;border-bottom:1px solid var(--line);font-size:clamp(16px,1.1vw,20px)}
+.service-intro .tariffs dd{color:var(--hot)}
+.service-detail h1,.model-prep h3{overflow-wrap:anywhere}
+.service-detail>div,.service-intro,.service-intro fieldset{min-width:0}
+@media(min-width:1000px){.service-detail .service-shots{position:sticky;top:calc(var(--header) + 20px)}}
+@media(max-width:640px){
+ .tariffs,.service-intro .tariffs,.price-section .row{font-size:15px}
+ .rate-card h3{font-size:17px}
+ .service-row strong,.tariffs dd{font-size:14px}
+ .service-detail h1{font-size:clamp(32px,8.5vw,41px)}
+ .price-section .row,.tariffs>div{gap:12px}
+}
 *,*::after,*::before{box-sizing:border-box}
 html,body{overflow-x:clip;margin:0}
 body{min-width:320px;background:var(--bg)}

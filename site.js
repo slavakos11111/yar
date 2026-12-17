@@ -15,10 +15,12 @@ function matches(haystack,needle){
 const jobTerms=new Map([
  ['поменять','замена'],['заменить','замена'],['сменить','замена'],['менять','замена'],['масло','масл'],
  ['колодки','колод'],['колодок','колод'],['диски','диск'],['тормозные','тормозн'],
- ['диагностировать','диагностика'],['проверить','проверк']
+ ['диагностировать','диагностика'],['проверить','проверк'],
+ ['передние','передн'],['передних','передн'],['передний','передн'],['задние','задн'],['задних','задн'],['задний','задн'],
+ ['барабанные','барабанн'],['дисковые','дисков'],['поддоном','поддон']
 ])
 function terms(str){
- const words=normal(str).split(' ')
+ const words=normal(str).replace(/(?:^| )[рr] ?(1[3-9]|20)(?= |$)/g,' r$1').split(' ')
  const filtered=words.filter(w=>!['в','на','для','по','и','ярославль','ярославле','цена','стоимость','сколько','стоит','когда','как','часто'].includes(w))
  return (filtered.length?filtered:words).map(word=>jobTerms.get(word)||word)
 }
@@ -321,6 +323,18 @@ async function loadSearch(){
  renderSearch()
 }
 // Split a car + job query without storing or transmitting the visitor's text.
+function rateSummary(item,query,slug=''){
+ if(!item.rates)return item.extra
+ const rates=item.rates
+ const size=normal(query).match(/(?:^| )[rр] ?(1[3-9]|20)(?: |$)/)
+ const words=terms(query).filter(w=>w.length>2||/^\d+$/.test(w))
+ const score=r=>words.filter(w=>matches(r.label,w)).length
+ let rate=size&&rates.find(r=>r.label.includes('R'+size[1]))
+ if(!rate&&slug&&!slug.startsWith('lada-')&&item.url.endsWith('/timing-belt/'))rate=rates[2]
+ if(!rate&&item.url.endsWith('/oil-auto/')&&/(?:^| )с поддоном(?: |$)/.test(normal(query)))rate=rates[1]
+ if(!rate)rate=rates.reduce((best,r)=>score(r)>score(best)?r:best)
+ return (rates.length>1||rate.label!==item.name?rate.label+' · ':'')+'от '+rate.price.toLocaleString('ru-RU')+' ₽'
+}
 function withModel(term){
  const words=terms(term)
  if(words.length<2)return []
@@ -347,7 +361,7 @@ function withModel(term){
    if(!task||['ремонт','обслуживание','сервис','автосервис','то'].includes(task))continue
    const jobs=items.filter(i=>i.kind==='Услуга'&&matches(i.name+' '+i.keys,task))
    if(jobs.length)return jobs.sort((a,b)=>Number(matches(b.name,task))-Number(matches(a.name,task))).map(job=>({
-     name:job.name+' · '+brand.name,url:job.url+'?make='+brand.emblem,emblem:brand.emblem,kind:'Запись'
+     name:job.name+' · '+brand.name,extra:rateSummary(job,task,brand.emblem+'-'),url:job.url+'?make='+brand.emblem,emblem:brand.emblem,kind:'Запись'
    }))
   }
   return []
@@ -359,7 +373,7 @@ function withModel(term){
   const slug=new URL(item.url,location.origin).searchParams.get('auto')
   for(const s of items){
    if(s.kind!=='Услуга'||!matches(s.name+' '+s.keys,rest.join(' ')))continue
-   results.push({name:s.name+' · '+item.name,url:withCar(s.url,slug),photo:item.photo,kind:'Запись',rank:(matches(s.name,rest.join(' '))?2:0)+(s.url.includes('/gear-check/')&&rest.includes('диагностика')?1:0)})
+   results.push({name:s.name+' · '+item.name,extra:rateSummary(s,rest.join(' '),slug),url:withCar(s.url,slug),photo:item.photo,kind:'Запись',rank:(matches(s.name,rest.join(' '))?2:0)+(s.url.includes('/gear-check/')&&rest.includes('диагностика')?1:0)})
   }
  }
  return results.sort((a,b)=>b.rank-a.rank).slice(0,12)
@@ -374,7 +388,7 @@ function renderSearch(){
  if(!items)return
  const term=normal(field.value)
  const results=$('.results',search)
- const found=term?items.filter(i=>matches(i.name+' '+i.keys,term)).sort((a,b)=>weight(b)-weight(a)):['/yar/uslugi/maintenance/','/yar/uslugi/scan/','/yar/uslugi/oil-engine/','/yar/uslugi/alignment/','/yar/uslugi/suspension/','/yar/marki/bmw/','/yar/#contacts'].map(url=>items.find(i=>i.url===url))
+ const found=term?items.filter(i=>matches(i.name+' '+i.keys,term)).sort((a,b)=>weight(b)-weight(a)):['/yar/uslugi/tyres/','/yar/uslugi/scan/','/yar/uslugi/oil-engine/','/yar/uslugi/alignment/','/yar/uslugi/suspension-check/','/yar/marki/bmw/','/yar/#contacts'].map(url=>items.find(i=>i.url===url))
  function weight(i){
   const name=normal(i.name)
   if(i.kind==='Услуга'){
@@ -424,7 +438,8 @@ function renderSearch(){
    a.append(image)
   }
   const label=setText(document.createElement('span'),i.name)
-  if(i.extra)label.append(setText(document.createElement('small'),i.extra))
+  const detail=rateSummary(i,term,chosen?.slug)
+  if(detail)label.append(setText(document.createElement('small'),detail))
   a.append(label,setText(document.createElement('em'),i.kind))
   a.addEventListener('click',event=>{
     search.close()
@@ -551,7 +566,9 @@ if(serviceCatalog){
      photo.src=result.photo
      a.append(photo)
     }
-    a.append(setText(document.createElement('span'),result.name))
+    const label=setText(document.createElement('span'),result.name)
+    if(result.extra)label.append(setText(document.createElement('small'),result.extra))
+    a.append(label)
     return a
    }))
    carResults.hidden=false
@@ -581,7 +598,13 @@ if(serviceCatalog){
    let hits=0
    for(const link of $$('[data-match]',group)){
     link.hidden=!!query&&!matches(link.dataset.match,query)
-    if(!link.hidden)hits++
+    if(!link.hidden){
+     hits++
+     const radius=normal(query).match(/(?:^| )[rр] ?(1[3-9]|20)(?: |$)/)
+     for(const line of $$('.tariffs div',link)){
+      line.hidden=!!radius&&/R\d\d/.test(line.textContent)&&!line.textContent.includes('R'+radius[1])
+     }
+    }
    }
    for(const block of $$('.service-block',group))block.hidden=!$('[data-match]:not([hidden])',block)
    group.hidden=query?!hits:group!==current
